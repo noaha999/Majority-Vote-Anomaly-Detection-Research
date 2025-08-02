@@ -1,0 +1,81 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.ensemble import IsolationForest
+
+# Load dataset
+file_path = "Crop_recommendationV2.csv"  # Update with actual file path
+# file_path = "IoTProcessed_Data.csv"
+df = pd.read_csv(file_path)
+
+# Features selected for anomaly detection
+selected_features = [
+    'N', 'P', 'K', 'ph',  # Soil nutrients
+    'temperature', 'humidity', 'rainfall', 'sunlight_exposure', 'wind_speed', 'co2_concentration',  # Environment
+    'soil_moisture', 'water_usage_efficiency',  # Water factors
+    'pest_pressure', 'frost_risk'  # Crop stress factors
+]
+
+
+# Select relevant columns
+# selected_features = ['temperature', 'humidity', 'water_level']
+
+# User-defined majority vote threshold (Set this value as needed)
+majority_threshold = 3  # Example: Change to 2 or 4 based on preference
+
+# Isolation Forest anomaly detection for each feature
+contamination_level = 0.02  # Adjust as needed
+anomaly_results = pd.DataFrame(index=df.index)
+
+for feature in selected_features:
+    iso_forest = IsolationForest(contamination=contamination_level, random_state=42)
+    anomaly_results[feature + '_anomaly'] = iso_forest.fit_predict(df[[feature]])
+
+# Convert -1 (outlier) to True, 1 (normal) to False
+anomaly_results = anomaly_results.replace({1: False, -1: True})
+
+# Apply majority vote rule based on user-defined threshold
+df['majority_vote_anomaly'] = anomaly_results.sum(axis=1) >= majority_threshold
+
+# Count total anomalies detected
+num_anomalies = df['majority_vote_anomaly'].sum()
+print(f"🚨 Detected {num_anomalies} anomalies using majority vote (Threshold: {majority_threshold})!")
+
+# Extract only the anomalies for analysis
+anomaly_data = df[df['majority_vote_anomaly']]
+
+print(anomaly_data)
+# Save anomaly results
+anomaly_data.to_csv("Majority_Vote_Anomalies.csv", index=False)
+
+# --- Plot each feature separately ---
+for feature in selected_features:
+    plt.figure(figsize=(10, 5))
+
+    # Normal data points
+    sns.scatterplot(x=df.index, y=df[feature], color='blue', label='Normal', alpha=0.5)
+
+    # Anomalous data points
+    sns.scatterplot(x=anomaly_data.index, y=anomaly_data[feature], color='red', label='Anomalous', s=50)
+
+    plt.xlabel("Row Index")
+    plt.ylabel(feature)
+    plt.title(f"Anomaly Detection in {feature} (Majority Vote Threshold: {majority_threshold})")
+    plt.legend()
+    plt.show()
+    plt.close('all')
+
+
+
+'''
+# --- Plot anomalies using row index as x-axis ---
+plt.figure(figsize=(12, 6))
+sns.scatterplot(data=df, x=df.index, y='temperature', color='blue', label='Normal')
+sns.scatterplot(data=anomaly_data, x=anomaly_data.index, y='temperature', color='red', label='Anomalies')
+plt.xlabel("Row Index")
+plt.ylabel("Temperature (°C)")
+plt.title(f"Majority-Vote Anomalies (Threshold: {majority_threshold})")
+plt.legend()
+plt.show()
+'''
